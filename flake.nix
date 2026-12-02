@@ -20,7 +20,7 @@
           # Hash of the vendored Go dependencies. To regenerate after changing
           # go.mod/go.sum: set this to lib.fakeHash, run `nix build .#nfu`, and
           # paste the `got:` hash it reports.
-          vendorHash = "sha256-MT2FOhd8PR4EhbxAhPg4qsdZ1h2aTaQLIWBQ5gphzuo=";
+          vendorHash = "sha256-lbRSRB2FV1lZ3R7x+pYXsoyQlncZtDdaQ083t2LbFpI=";
 
           nativeBuildInputs = [ pkgs.makeWrapper ];
 

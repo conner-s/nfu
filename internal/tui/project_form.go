@@ -121,16 +121,28 @@ func RunProjectForm(ctx context.Context, client *flake.Client, known []HostOptio
 	}
 	m := newFormModel(inputs, known, start, s)
 	final, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	return formOutcome(ctx, final, err)
+}
+
+// formOutcome reads what the user chose from the program's final model.
+//
+// Since bubbletea v2.1.3, Run also returns the first failed write to the
+// terminal after a clean quit, and it still hands back the final model. A
+// project the user saved is kept in that case. The failed write does not
+// change what they chose, and before v2.1.3 bubbletea dropped such errors and
+// the project was saved.
+func formOutcome(ctx context.Context, final tea.Model, err error) (FormResult, error) {
+	fm, _ := final.(formModel)
 	if err != nil && !errors.Is(err, tea.ErrProgramKilled) && !errors.Is(err, tea.ErrInterrupted) {
+		if fm.result.Saved {
+			return fm.result, nil
+		}
 		return FormResult{}, err
 	}
 	if ctx.Err() != nil {
 		return FormResult{}, nil
 	}
-	if fm, ok := final.(formModel); ok {
-		return fm.result, nil
-	}
-	return FormResult{}, nil
+	return fm.result, nil
 }
 
 func newFormModel(inputs []flake.Input, known []HostOption, start FormStart, s ui.Styles) formModel {

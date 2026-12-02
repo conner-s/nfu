@@ -1,8 +1,11 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -194,5 +197,49 @@ func TestPasteLandsInTheFocusedInput(t *testing.T) {
 	m = formStep(m, tea.PasteMsg{Content: "Servitor"})
 	if m.hName.Value() != "Servitor" {
 		t.Errorf("paste into the host field = %q, want %q", m.hName.Value(), "Servitor")
+	}
+}
+
+// failingTerminal is a terminal that fails every write, as one does after a
+// hang-up.
+type failingTerminal struct{}
+
+func (failingTerminal) Write([]byte) (int, error) { return 0, syscall.EIO }
+
+// Since bubbletea v2.1.3, Run returns a failed write to the terminal even
+// after a clean quit. A project the user saved must survive that error, as it
+// did when bubbletea dropped such errors.
+func TestSavedFormSurvivesAFailedTerminalWrite(t *testing.T) {
+	m := editForm(t, config.Project{Inputs: []string{"totality"}})
+	p := tea.NewProgram(m,
+		tea.WithInput(nil),
+		tea.WithOutput(failingTerminal{}),
+		tea.WithoutSignals(),
+		tea.WithWindowSize(80, 40),
+		tea.WithEnvironment([]string{"TERM=xterm-256color"}),
+	)
+	go p.Send(keySave)
+	final, err := p.Run()
+	if !errors.Is(err, syscall.EIO) || errors.Is(err, tea.ErrProgramKilled) {
+		t.Fatalf("precondition: Run should return the failed write after a clean quit, got %v", err)
+	}
+
+	res, err := formOutcome(context.Background(), final, err)
+	if err != nil {
+		t.Fatalf("formOutcome returned %v, want the saved project", err)
+	}
+	if !res.Saved || res.Name != "totality" || !reflect.DeepEqual(res.Project.Inputs, []string{"totality"}) {
+		t.Errorf("saved project lost: %+v", res)
+	}
+}
+
+// A form the user did not save has nothing to keep, so the write error is
+// still reported.
+func TestUnsavedFormReportsAFailedTerminalWrite(t *testing.T) {
+	m := editForm(t, config.Project{Inputs: []string{"totality"}})
+	writeErr := errors.New("error writing to output: write /dev/stdout: input/output error")
+	res, err := formOutcome(context.Background(), m, writeErr)
+	if !errors.Is(err, writeErr) || res.Saved {
+		t.Errorf("formOutcome = %+v, %v; want no result and the write error", res, err)
 	}
 }
